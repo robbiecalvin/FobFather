@@ -1,7 +1,8 @@
 "use strict";
 const cfg=window.FOBFATHER_CONFIG||{};
 const configured=/^https:\/\/[a-z0-9]+\.supabase\.co$/.test(cfg.url||"") &&
-  /^sb_publishable_/.test(cfg.publishableKey||"") && !!cfg.turnstileSiteKey;
+  /^sb_publishable_/.test(cfg.publishableKey||"");
+const intakeEnabled=cfg.intakeEnabled===true && !!cfg.turnstileSiteKey;
 const form=document.getElementById("appointmentForm");
 const dateInput=document.getElementById("date");
 const status=document.getElementById("formStatus");
@@ -24,7 +25,7 @@ function renderPricing(){
 }
 dateInput.min=vancouverDate();
 document.getElementById("year").textContent=new Date().getFullYear();
-document.querySelectorAll("[data-copies]").forEach(link=>link.addEventListener("click",()=>{form.elements.copies.value=link.dataset.copies;}));
+document.querySelectorAll("[data-copies]").forEach(link=>link.addEventListener("click",()=>{if(button.disabled)return;form.elements.copies.value=link.dataset.copies; requestId=null; fallback.hidden=true;}));
 form.addEventListener("input",()=>{requestId=null;fallback.hidden=true;});
 ["customerName","phone"].forEach(n=>form.elements[n].addEventListener("input",()=>form.elements[n].setCustomValidity("")));
 function preparedEmail(data){
@@ -45,12 +46,17 @@ async function initialize(){
     const [p]=await r.json();
     const next={1:p.one_cents,2:p.two_cents,4:p.four_cents};
     if(!Object.values(next).every(v=>Number.isInteger(v)&&v>=100&&v<=1000000))throw new Error();
-    prices=next;renderPricing();
+    prices=next; renderPricing();
+    if(!intakeEnabled) return;
     const script=document.createElement("script");
     script.src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
     script.async=true;
     script.onload=()=>{try{
-      widget=window.turnstile.render("#ffCaptcha",{sitekey:cfg.turnstileSiteKey});
+      widget=window.turnstile.render("#ffCaptcha",{
+        sitekey:cfg.turnstileSiteKey,
+        "error-callback":()=>{online=false;button.textContent="Prepare email request";
+          status.textContent="Verification unavailable. Use email to request your appointment.";return true;}
+      });
       online=true;button.textContent="Send appointment request";
       document.getElementById("ff-form-note").textContent="Send your request directly to FobFather. Your appointment is not reserved until confirmed.";
     }catch{status.textContent="Online verification unavailable. Email requests are still available.";}};
@@ -69,10 +75,14 @@ form.addEventListener("submit",async event=>{
   form.elements.phone.setCustomValidity(data.phone.replace(/\D/g,"").length>=10?"":"Please enter at least 10 digits.");
   if(!form.reportValidity())return;
   preparedEmail(data);
-  if(!online){status.textContent="Your email request is ready. Open the link below and send it.";return;}
-  const captcha=window.turnstile.getResponse(widget);
+  if(!online){status.textContent="Your email request is ready. Open the link below and send it. Please confirm prices when booking.";return;}
+  let captcha;
+  try{captcha=window.turnstile.getResponse(widget);}
+  catch{status.textContent="Verification unavailable. Use the prepared email below.";return;}
   if(!captcha){status.textContent="Please complete verification, then submit.";return;}
   if(!requestId)requestId=crypto.randomUUID();
+  const fields=Array.from(form.querySelectorAll("input:not([type=hidden]),select,textarea")).filter(f=>!f.disabled);
+  fields.forEach(f=>{f.disabled=true;});
   button.disabled=true;status.textContent="Sending your request…";
   try{
     const r=await fetch(cfg.url+"/functions/v1/ff-web-intake",{method:"POST",headers:{"Content-Type":"application/json"},
@@ -82,6 +92,7 @@ form.addEventListener("submit",async event=>{
     form.reset();requestId=null;fallback.hidden=true;
     status.textContent="Request received! FobFather will contact you to confirm.";
   }catch{status.textContent="Delivery not confirmed. Try again, or use the prepared email below.";}
-  finally{button.disabled=false;window.turnstile.reset(widget);}
+  finally{fields.forEach(f=>{f.disabled=false;});button.disabled=false;
+    try{window.turnstile.reset(widget);}catch{online=false;button.textContent="Prepare email request";}}
 });
 initialize();
