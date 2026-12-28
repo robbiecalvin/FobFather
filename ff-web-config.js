@@ -1,3 +1,8 @@
-// Set only after the Supabase tables, owner account, and free Turnstile widget are ready.
-// Never place a service-role key, password, or Turnstile secret in this public file.
-window.FOBFATHER_CONFIG = Object.freeze({url:"",publishableKey:"",turnstileSiteKey:""});
+// Public browser configuration. Appointment requests use the email fallback
+// until the Turnstile site key and verified intake endpoint are both ready.
+window.FOBFATHER_CONFIG = Object.freeze({
+  url: "https://ehhwjdthfpcaripoyudr.supabase.co",
+  publishableKey: "sb_publishable_l0Rfry6b1eKjX4ETFaKSqA_KFDXvvNG",
+  turnstileSiteKey: "",
+  intakeEnabled: false
+});
