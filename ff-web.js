@@ -64,7 +64,7 @@ async function initialize(){
     script.async=true;
     script.onload=()=>{try{
       widget=window.turnstile.render("#ffCaptcha",{
-        sitekey:cfg.turnstileSiteKey,
+        sitekey:cfg.turnstileSiteKey,action:"appointment",theme:"dark",size:"flexible",
         "error-callback":()=>{useEmail();
           status.textContent="Verification unavailable. Use email to request your appointment.";return true;}
       });
